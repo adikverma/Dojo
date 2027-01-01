@@ -21,7 +21,7 @@ class CalendarReader(private val context: Context) {
         Manifest.permission.READ_CALENDAR,
     ) == PackageManager.PERMISSION_GRANTED
 
-    /** Reads only already-synced calendar instances in [windowStartMs..windowEndMs]. */
+    /** Reads only already-synced calendar instances between [windowStartMs] and [windowEndMs]. */
     fun readEvents(windowStartMs: Long, windowEndMs: Long): List<SyncedCalendarEvent> {
         if (!hasReadPermission()) return emptyList()
         val builder = CalendarContract.Instances.CONTENT_URI.buildUpon()

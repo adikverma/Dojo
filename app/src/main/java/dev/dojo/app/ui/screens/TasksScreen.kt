@@ -96,7 +96,7 @@ fun TasksScreen(
                 )
             }
         } else {
-            items(tasks, key = { it.id }) { task ->
+            items(tasks, key = { "task-${it.id}" }) { task ->
                 val due = Instant.ofEpochMilli(task.deadlineMs).atZone(zone).format(dueFmt)
                 Row(
                     modifier = Modifier
@@ -156,7 +156,7 @@ fun TasksScreen(
                 )
             }
         } else {
-            items(focusBlocks, key = { it.id }) { block ->
+            items(focusBlocks, key = { "focus-${it.id}" }) { block ->
                 val window = "%02d:%02d–%02d:%02d".format(
                     block.startHour, block.startMinute, block.endHour, block.endMinute
                 )

@@ -102,7 +102,7 @@ fun HistoryScreen(
                 )
             }
         } else {
-            items(sessions, key = { it.id }) { s ->
+            items(sessions, key = { "session-${it.id}" }) { s ->
                 Column(modifier = Modifier.padding(vertical = 8.dp)) {
                     Text("${s.appLabel} · ${s.outcome} · ${s.personaName}", style = MaterialTheme.typography.bodyMedium)
                     Text(
@@ -127,7 +127,7 @@ fun HistoryScreen(
                 Text("Emergency unlocks logged", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(6.dp))
             }
-            items(emergencyUnlocks, key = { it.id }) { u ->
+            items(emergencyUnlocks, key = { "unlock-${it.id}" }) { u ->
                 Column(modifier = Modifier.padding(vertical = 8.dp)) {
                     Text("${u.appLabel} · ${u.dateKey}", style = MaterialTheme.typography.bodyMedium)
                     Text(

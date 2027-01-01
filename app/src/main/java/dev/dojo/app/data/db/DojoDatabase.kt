@@ -136,7 +136,7 @@ interface DojoDao {
         TaskEntity::class,
         FocusBlockEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class DojoDatabase : RoomDatabase() {
@@ -147,6 +147,6 @@ abstract class DojoDatabase : RoomDatabase() {
             context.applicationContext,
             DojoDatabase::class.java,
             "dojo_private.db",
-        ).build()
+        ).fallbackToDestructiveMigration().build()
     }
 }
