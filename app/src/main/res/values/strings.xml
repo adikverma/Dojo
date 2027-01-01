@@ -4,4 +4,6 @@
     <string name="fgs_channel_desc">Shows while Dojo is checking foreground apps with the screen unlocked.</string>
     <string name="nudge_channel_name">Dojo session nudges</string>
     <string name="nudge_channel_desc">60-second warnings, time-up reminders, task alerts, and daily check-ins.</string>
+    <string name="accessibility_service_label">Dojo — Screen identifier</string>
+    <string name="accessibility_service_desc">Optional Phase 4 helper. Runs only inside apps you choose to control, reading view resource IDs and selected tabs to identify screens (Chat, Reels, Stories, Feed, Shorts). Never reads message text, content descriptions, passwords, or screenshots. Can be paused anytime for payments.</string>
 </resources>

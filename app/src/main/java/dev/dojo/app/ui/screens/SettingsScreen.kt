@@ -33,11 +33,14 @@ fun SettingsScreen(
     eveningHour: Int,
     eveningMinute: Int,
     statusMessage: String?,
+    accessibilityConnected: Boolean,
     onToggleMonitoring: (Boolean) -> Unit,
     onUpdateMorningTime: (Int, Int) -> Unit,
     onUpdateEveningTime: (Int, Int) -> Unit,
     onExportData: () -> Unit,
     onImportData: () -> Unit,
+    onOpenInspector: () -> Unit,
+    onPauseForPayments: () -> Unit,
     onOpenOnboarding: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onClearHistory: () -> Unit,
@@ -137,6 +140,20 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            HorizontalDivider(modifier = Modifier.padding(top = 12.dp))
+        }
+
+        item {
+            Spacer(Modifier.height(8.dp))
+            Text("Phase 4 screen identifier (optional)", style = MaterialTheme.typography.titleSmall)
+            OutlinedButton(onClick = onOpenInspector, modifier = Modifier.fillMaxWidth()) {
+                Text("Screen Inspector & editable rules")
+            }
+            if (accessibilityConnected) {
+                Button(onClick = onPauseForPayments, modifier = Modifier.fillMaxWidth()) {
+                    Text("Pause for payments")
+                }
+            }
             HorizontalDivider(modifier = Modifier.padding(top = 12.dp))
         }
 

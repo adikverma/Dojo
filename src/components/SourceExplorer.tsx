@@ -37,7 +37,7 @@ export function SourceExplorer() {
     <div className="space-y-6">
       <div className="max-w-2xl">
         <h1 className="text-2xl font-semibold tracking-tight text-[#171917] sm:text-3xl">
-          Native Android project source (Phases 1–3)
+          Native Android project source (Phases 1–4)
         </h1>
         <p className="mt-2 text-[15px] leading-relaxed text-[#585D59]">
           Browse all {ALL_ANDROID_FILES.length} live Kotlin, Compose, Room, DataStore, WorkManager, XML, and Gradle files

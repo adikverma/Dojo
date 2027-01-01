@@ -7,6 +7,7 @@ import dev.dojo.app.data.db.DojoDao
 import dev.dojo.app.data.db.EmergencyUnlockEntity
 import dev.dojo.app.data.db.FocusBlockEntity
 import dev.dojo.app.data.db.ManagedAppEntity
+import dev.dojo.app.data.db.ScreenRuleEntity
 import dev.dojo.app.data.db.SessionHistoryV2Entity
 import dev.dojo.app.data.db.TaskEntity
 import org.json.JSONArray
@@ -17,7 +18,7 @@ import org.json.JSONObject
  * Zero storage permissions required.
  */
 object DataExportManager {
-    const val SCHEMA_VERSION = 3
+    const val SCHEMA_VERSION = 4
 
     suspend fun buildExportPayload(dao: DojoDao): JSONObject {
         val apps = dao.getAllManagedApps()
@@ -26,6 +27,7 @@ object DataExportManager {
         val unlocks = dao.getAllEmergencyUnlocks()
         val tasks = dao.getAllTasks()
         val blocks = dao.getAllFocusBlocks()
+        val screenRules = dao.getAllScreenRules()
 
         return JSONObject().apply {
             put("schemaVersion", SCHEMA_VERSION)
@@ -110,6 +112,19 @@ object DataExportManager {
                         put("endMinute", b.endMinute)
                         put("calendarTitleMatch", b.calendarTitleMatch ?: "")
                         put("escalatedPackagesDelimited", b.escalatedPackagesDelimited)
+                    })
+                }
+            })
+            put("screenRules", JSONArray().apply {
+                screenRules.forEach { r ->
+                    put(JSONObject().apply {
+                        put("id", r.id)
+                        put("packageName", r.packageName)
+                        put("screenLabel", r.screenLabel)
+                        put("viewIdResourceName", r.viewIdResourceName)
+                        put("requireSelected", r.requireSelected)
+                        put("enabled", r.enabled)
+                        put("updatedAtMs", r.updatedAtMs)
                     })
                 }
             })
@@ -261,6 +276,28 @@ object DataExportManager {
             }
         }
 
-        "Imported ${apps.size} apps, ${daily.size} daily rows, and $importedTasks tasks."
+        var importedRules = 0
+        obj.optJSONArray("screenRules")?.let { arr ->
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val r = arr.getJSONObject(i)
+                    add(
+                        ScreenRuleEntity(
+                            id = r.getString("id"),
+                            packageName = r.getString("packageName"),
+                            screenLabel = r.getString("screenLabel"),
+                            viewIdResourceName = r.getString("viewIdResourceName"),
+                            requireSelected = r.optBoolean("requireSelected", false),
+                            enabled = r.optBoolean("enabled", true),
+                            updatedAtMs = r.optLong("updatedAtMs", System.currentTimeMillis()),
+                        )
+                    )
+                }
+            }
+            dao.upsertScreenRules(list)
+            importedRules = list.size
+        }
+
+        "Imported ${apps.size} apps, ${daily.size} daily rows, $importedTasks tasks, and $importedRules screen rules."
     }
 }

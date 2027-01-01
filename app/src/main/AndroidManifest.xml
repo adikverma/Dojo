@@ -79,5 +79,19 @@
         <receiver
             android:name=".service.DailyPlanReceiver"
             android:exported="false" />
+
+        <!-- Phase 4 optional AccessibilityService (scoped dynamically to controlled apps only; no isAccessibilityTool) -->
+        <service
+            android:name=".service.DojoAccessibilityService"
+            android:exported="false"
+            android:label="@string/accessibility_service_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
     </application>
 </manifest>

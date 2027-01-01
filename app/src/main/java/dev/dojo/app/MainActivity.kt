@@ -46,6 +46,7 @@ import dev.dojo.app.data.db.DailyScreenTimeEntity
 import dev.dojo.app.data.export.DataExportManager
 import dev.dojo.app.domain.planner.BusyInterval
 import dev.dojo.app.domain.planner.TodayPlanner
+import dev.dojo.app.service.AccessibilityBridge
 import dev.dojo.app.service.MonitoringService
 import dev.dojo.app.service.PermissionsChecker
 import dev.dojo.app.service.TaskReminderScheduler
@@ -54,6 +55,7 @@ import dev.dojo.app.ui.onboarding.OnboardingScreen
 import dev.dojo.app.ui.screens.AppsScreen
 import dev.dojo.app.ui.screens.HealthCheckScreen
 import dev.dojo.app.ui.screens.HistoryScreen
+import dev.dojo.app.ui.screens.ScreenInspectorScreen
 import dev.dojo.app.ui.screens.SettingsScreen
 import dev.dojo.app.ui.screens.TasksScreen
 import dev.dojo.app.ui.screens.TodayScreen
@@ -87,6 +89,13 @@ class MainActivity : ComponentActivity() {
                 val morningMinute by app.preferences.morningMinute.collectAsState(initial = 0)
                 val eveningHour by app.preferences.eveningHour.collectAsState(initial = 21)
                 val eveningMinute by app.preferences.eveningMinute.collectAsState(initial = 0)
+                val inspectorEnabled by app.preferences.inspectorEnabled.collectAsState(initial = false)
+                val inspectorTargetPackage by app.preferences.inspectorTargetPackage.collectAsState(initial = "")
+                val a11yPausedForPayments by app.preferences.accessibilityPausedForPayments.collectAsState(initial = false)
+
+                val accessibilityConnected by AccessibilityBridge.isConnected.collectAsState()
+                val scopedPackages by AccessibilityBridge.scopedPackages.collectAsState()
+                val detectedScreen by AccessibilityBridge.detectedScreen.collectAsState()
 
                 val managedApps by app.database.dao().observeManagedApps().collectAsState(initial = emptyList())
                 val activeSession by app.database.dao().observeActiveSession().collectAsState(initial = null)
@@ -95,6 +104,8 @@ class MainActivity : ComponentActivity() {
                 val emergencyUnlocks by app.database.dao().observeEmergencyUnlocks().collectAsState(initial = emptyList())
                 val tasks by app.database.dao().observeTasks().collectAsState(initial = emptyList())
                 val focusBlocks by app.database.dao().observeFocusBlocks().collectAsState(initial = emptyList())
+                val screenRules by app.database.dao().observeScreenRules().collectAsState(initial = emptyList())
+                val inspectedViewIds by app.database.dao().observeInspectedViewIds().collectAsState(initial = emptyList())
 
                 var tab by remember { mutableStateOf("Today") }
                 var forceOnboarding by remember { mutableStateOf(false) }
@@ -184,6 +195,19 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+                }
+
+                val pauseForPayments: () -> Unit = {
+                    val disabled = AccessibilityBridge.disableForPayments()
+                    scope.launch {
+                        app.preferences.setAccessibilityPausedForPayments(true)
+                        app.preferences.setInspectorEnabled(false)
+                    }
+                    refreshHealth()
+                    if (!disabled && health.accessibilityEnabled) {
+                        startActivity(PermissionsChecker.accessibilitySettingsIntent())
+                    }
+                    settingsStatus = "Screen identifier paused for payments. Re-enable anytime in Accessibility Settings."
                 }
 
                 val refreshScreenTime: () -> Unit = {
@@ -312,6 +336,11 @@ class MainActivity : ComponentActivity() {
                                 hasCalendarPermission = health.calendarRead,
                                 freeGaps = freeGaps,
                                 suggestedTask = suggestedTask,
+                                accessibilityConnected = accessibilityConnected,
+                                accessibilityPausedForPayments = a11yPausedForPayments,
+                                detectedScreenLabel = detectedScreen?.screenLabel,
+                                onPauseForPayments = pauseForPayments,
+                                onOpenInspector = { tab = "Inspector" },
                             )
 
                             "Apps" -> {
@@ -359,7 +388,13 @@ class MainActivity : ComponentActivity() {
                             "Health" -> HealthCheckScreen(
                                 health = health,
                                 monitoringEnabled = monitoringEnabled,
-                                heartbeatStale = PermissionsChecker.isHeartbeatStale(lastHeartbeatMs, isScreenOn = true),
+                                heartbeatStale = PermissionsChecker.isHeartbeatStale(
+                                    lastHeartbeatMs = lastHeartbeatMs,
+                                    isScreenOn = true,
+                                    accessibilityConnected = accessibilityConnected,
+                                ),
+                                accessibilityConnected = accessibilityConnected,
+                                accessibilityPausedForPayments = a11yPausedForPayments,
                                 onFixUsageAccess = { startActivity(PermissionsChecker.usageAccessIntent()) },
                                 onFixOverlay = { startActivity(PermissionsChecker.overlayIntent(this@MainActivity)) },
                                 onFixNotifications = {
@@ -374,7 +409,41 @@ class MainActivity : ComponentActivity() {
                                     calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
                                 },
                                 onFixExactAlarms = { startActivity(PermissionsChecker.exactAlarmIntent(this@MainActivity)) },
+                                onFixAccessibility = { startActivity(PermissionsChecker.accessibilitySettingsIntent()) },
+                                onPauseForPayments = pauseForPayments,
+                                onOpenInspector = { tab = "Inspector" },
                                 onStartService = startMonitor,
+                            )
+
+                            "Inspector" -> ScreenInspectorScreen(
+                                accessibilityConnected = accessibilityConnected,
+                                accessibilityPausedForPayments = a11yPausedForPayments,
+                                scopedPackages = scopedPackages,
+                                detectedScreenLabel = detectedScreen?.screenLabel,
+                                inspectorEnabled = inspectorEnabled,
+                                inspectorTargetPackage = inspectorTargetPackage,
+                                managedApps = managedApps,
+                                inspectedViewIds = inspectedViewIds,
+                                screenRules = screenRules,
+                                onToggleInspector = { enabled ->
+                                    scope.launch { app.preferences.setInspectorEnabled(enabled) }
+                                },
+                                onSelectInspectorTarget = { pkg ->
+                                    scope.launch { app.preferences.setInspectorTargetPackage(pkg) }
+                                },
+                                onClearInspectedIds = {
+                                    scope.launch { app.database.dao().clearInspectedViewIds() }
+                                },
+                                onPauseForPayments = pauseForPayments,
+                                onOpenAccessibilitySettings = {
+                                    startActivity(PermissionsChecker.accessibilitySettingsIntent())
+                                },
+                                onUpsertRule = { rule ->
+                                    scope.launch { app.database.dao().upsertScreenRule(rule) }
+                                },
+                                onDeleteRule = { id ->
+                                    scope.launch { app.database.dao().deleteScreenRule(id) }
+                                },
                             )
 
                             "Settings" -> SettingsScreen(
@@ -384,6 +453,7 @@ class MainActivity : ComponentActivity() {
                                 eveningHour = eveningHour,
                                 eveningMinute = eveningMinute,
                                 statusMessage = settingsStatus,
+                                accessibilityConnected = accessibilityConnected,
                                 onToggleMonitoring = toggleMonitoring,
                                 onUpdateMorningTime = { h, m ->
                                     scope.launch {
@@ -403,6 +473,8 @@ class MainActivity : ComponentActivity() {
                                 onImportData = {
                                     importLauncher.launch(arrayOf("application/json"))
                                 },
+                                onOpenInspector = { tab = "Inspector" },
+                                onPauseForPayments = pauseForPayments,
                                 onOpenOnboarding = { forceOnboarding = true },
                                 onOpenAppInfo = { startActivity(PermissionsChecker.appDetailsIntent(this@MainActivity)) },
                                 onClearHistory = {

@@ -20,6 +20,7 @@ class RetentionCleanupWorker(
             dao.deleteHistoryOlderThan(cutoffMs)
             dao.deleteScreenTimeOlderThan(cutoffDateKey)
             dao.deleteEmergencyUnlocksOlderThan(cutoffMs)
+            dao.deleteInspectedViewIdsOlderThan(cutoffMs)
         }
         return Result.success()
     }

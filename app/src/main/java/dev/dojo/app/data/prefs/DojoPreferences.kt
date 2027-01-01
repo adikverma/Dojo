@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -22,6 +23,10 @@ class DojoPreferences(private val context: Context) {
         val MORNING_MINUTE = intPreferencesKey("morning_minute")
         val EVENING_HOUR = intPreferencesKey("evening_hour")
         val EVENING_MINUTE = intPreferencesKey("evening_minute")
+        // Phase 4
+        val INSPECTOR_ENABLED = booleanPreferencesKey("inspector_enabled")
+        val INSPECTOR_TARGET_PACKAGE = stringPreferencesKey("inspector_target_package")
+        val A11Y_PAUSED_FOR_PAYMENTS = booleanPreferencesKey("a11y_paused_for_payments")
     }
 
     val monitoringEnabled: Flow<Boolean> =
@@ -44,6 +49,15 @@ class DojoPreferences(private val context: Context) {
 
     val eveningMinute: Flow<Int> =
         context.dataStore.data.map { it[Keys.EVENING_MINUTE] ?: 0 }
+
+    val inspectorEnabled: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.INSPECTOR_ENABLED] ?: false }
+
+    val inspectorTargetPackage: Flow<String> =
+        context.dataStore.data.map { it[Keys.INSPECTOR_TARGET_PACKAGE] ?: "" }
+
+    val accessibilityPausedForPayments: Flow<Boolean> =
+        context.dataStore.data.map { it[Keys.A11Y_PAUSED_FOR_PAYMENTS] ?: false }
 
     suspend fun setMonitoringEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.MONITORING_ENABLED] = enabled }
@@ -76,5 +90,17 @@ class DojoPreferences(private val context: Context) {
             it[Keys.EVENING_HOUR] = hour.coerceIn(0, 23)
             it[Keys.EVENING_MINUTE] = minute.coerceIn(0, 59)
         }
+    }
+
+    suspend fun setInspectorEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.INSPECTOR_ENABLED] = enabled }
+    }
+
+    suspend fun setInspectorTargetPackage(packageName: String) {
+        context.dataStore.edit { it[Keys.INSPECTOR_TARGET_PACKAGE] = packageName.trim() }
+    }
+
+    suspend fun setAccessibilityPausedForPayments(paused: Boolean) {
+        context.dataStore.edit { it[Keys.A11Y_PAUSED_FOR_PAYMENTS] = paused }
     }
 }

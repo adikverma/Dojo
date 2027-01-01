@@ -7,6 +7,7 @@ import dev.dojo.app.domain.persona.Persona
 import dev.dojo.app.domain.planner.FocusRule
 import dev.dojo.app.domain.planner.PlanTask
 import dev.dojo.app.domain.planner.TaskPriority
+import dev.dojo.app.domain.screen.ScreenRule
 import dev.dojo.app.domain.session.ManagedApp
 import dev.dojo.app.domain.session.SessionSnapshot
 import dev.dojo.app.domain.session.SessionState
@@ -173,3 +174,32 @@ data class FocusBlockEntity(
         escalatedPackages = escalatedPackagesDelimited.lines().map { it.trim() }.filter { it.isNotEmpty() }.toSet(),
     )
 }
+
+@Entity(tableName = "screen_rules")
+data class ScreenRuleEntity(
+    @PrimaryKey val id: String,
+    val packageName: String,
+    val screenLabel: String, // e.g. Chat, Reels, Stories, Feed, Shorts
+    val viewIdResourceName: String,
+    val requireSelected: Boolean,
+    val enabled: Boolean,
+    val updatedAtMs: Long,
+) {
+    fun toDomain(): ScreenRule = ScreenRule(
+        id = id,
+        packageName = packageName,
+        screenLabel = screenLabel,
+        viewIdResourceName = viewIdResourceName,
+        requireSelected = requireSelected,
+        enabled = enabled,
+    )
+}
+
+@Entity(tableName = "inspected_view_ids", primaryKeys = ["packageName", "viewIdResourceName"])
+data class InspectedViewIdEntity(
+    val packageName: String,
+    val viewIdResourceName: String,
+    val isSelectedTab: Boolean,
+    val seenCount: Int,
+    val lastSeenAtMs: Long,
+)

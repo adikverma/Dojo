@@ -8,6 +8,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -115,6 +117,41 @@ interface DojoDao {
     @Query("DELETE FROM focus_blocks WHERE id = :id")
     suspend fun deleteFocusBlock(id: String)
 
+    // Screen Rules (Phase 4 — editable in Room, never hard-coded)
+    @Query("SELECT * FROM screen_rules ORDER BY packageName ASC, screenLabel ASC")
+    fun observeScreenRules(): Flow<List<ScreenRuleEntity>>
+
+    @Query("SELECT * FROM screen_rules ORDER BY packageName ASC, screenLabel ASC")
+    suspend fun getAllScreenRules(): List<ScreenRuleEntity>
+
+    @Query("SELECT * FROM screen_rules WHERE packageName = :pkg AND enabled = 1")
+    suspend fun getEnabledScreenRulesForPackage(pkg: String): List<ScreenRuleEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertScreenRule(rule: ScreenRuleEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertScreenRules(rules: List<ScreenRuleEntity>)
+
+    @Query("DELETE FROM screen_rules WHERE id = :id")
+    suspend fun deleteScreenRule(id: String)
+
+    // Screen Inspector Captured View IDs (Phase 4 — IDs + selected flag only, never text)
+    @Query("SELECT * FROM inspected_view_ids ORDER BY lastSeenAtMs DESC, seenCount DESC")
+    fun observeInspectedViewIds(): Flow<List<InspectedViewIdEntity>>
+
+    @Query("SELECT * FROM inspected_view_ids WHERE packageName = :pkg AND viewIdResourceName = :viewId LIMIT 1")
+    suspend fun getInspectedViewId(pkg: String, viewId: String): InspectedViewIdEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertInspectedViewId(entry: InspectedViewIdEntity)
+
+    @Query("DELETE FROM inspected_view_ids")
+    suspend fun clearInspectedViewIds()
+
+    @Query("DELETE FROM inspected_view_ids WHERE lastSeenAtMs < :cutoffMs")
+    suspend fun deleteInspectedViewIdsOlderThan(cutoffMs: Long): Int
+
     // Manual Reset / Clear Data
     @Query("DELETE FROM session_history_v2")
     suspend fun clearSessionHistory()
@@ -135,6 +172,8 @@ interface DojoDao {
         EmergencyUnlockEntity::class,
         TaskEntity::class,
         FocusBlockEntity::class,
+        ScreenRuleEntity::class,
+        InspectedViewIdEntity::class,
     ],
     version = 2,
     exportSchema = false,
@@ -143,10 +182,43 @@ abstract class DojoDatabase : RoomDatabase() {
     abstract fun dao(): DojoDao
 
     companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `screen_rules` (
+                        `id` TEXT NOT NULL,
+                        `packageName` TEXT NOT NULL,
+                        `screenLabel` TEXT NOT NULL,
+                        `viewIdResourceName` TEXT NOT NULL,
+                        `requireSelected` INTEGER NOT NULL,
+                        `enabled` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `inspected_view_ids` (
+                        `packageName` TEXT NOT NULL,
+                        `viewIdResourceName` TEXT NOT NULL,
+                        `isSelectedTab` INTEGER NOT NULL,
+                        `seenCount` INTEGER NOT NULL,
+                        `lastSeenAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`packageName`, `viewIdResourceName`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun build(context: Context): DojoDatabase = Room.databaseBuilder(
             context.applicationContext,
             DojoDatabase::class.java,
             "dojo_private.db",
-        ).fallbackToDestructiveMigration().build()
+        )
+            .addMigrations(MIGRATION_1_2)
+            .build()
     }
 }

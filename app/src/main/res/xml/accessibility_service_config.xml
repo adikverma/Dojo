@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Phase 4 optional Accessibility service config.
+  Hard privacy rules:
+  - Do NOT declare android:isAccessibilityTool (Dojo is not an assistive tool).
+  - Do NOT set android:packageNames statically to all apps; DojoAccessibilityService sets
+    serviceInfo.packageNames dynamically to ONLY enabled, non-allow-listed controlled apps
+    (or a nonexistent sentinel when none are enabled).
+  - Code reads ONLY viewIdResourceName and isSelected — never text, contentDescription, or screenshots.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewSelected"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagIncludeNotImportantViews"
+    android:canRetrieveWindowContent="true"
+    android:description="@string/accessibility_service_desc"
+    android:notificationTimeout="250"
+    android:settingsActivity="dev.dojo.app.MainActivity" />

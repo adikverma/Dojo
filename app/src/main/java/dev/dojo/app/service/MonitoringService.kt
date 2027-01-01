@@ -19,11 +19,12 @@ import dev.dojo.app.data.db.ActiveSessionEntity
 import dev.dojo.app.data.db.EmergencyUnlockEntity
 import dev.dojo.app.data.db.SessionHistoryV2Entity
 import dev.dojo.app.domain.persona.DefaultPurposes
-import dev.dojo.app.domain.persona.Persona
+import dev.dojo.app.domain.persona.PersonaCopy
 import dev.dojo.app.domain.planner.TodayPlanner
 import dev.dojo.app.domain.session.SessionEffect
 import dev.dojo.app.domain.session.SessionEvent
 import dev.dojo.app.domain.session.SessionSnapshot
+import dev.dojo.app.domain.session.SessionState
 import dev.dojo.app.domain.session.SessionStateMachine
 import dev.dojo.app.ui.overlay.CheckInOverlayContent
 import dev.dojo.app.ui.overlay.ShifuCooldownOverlayContent
@@ -64,7 +65,7 @@ class MonitoringService : LifecycleService() {
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                     if (isUnlocked()) {
                         isScreenInteractive = true
-                        startPollingLoop()
+                        syncPollingMode()
                     }
                 }
             }
@@ -97,7 +98,23 @@ class MonitoringService : LifecycleService() {
                 currentSnapshot = app.database.dao().getActiveSession()?.toSnapshot() ?: SessionSnapshot()
             }
             dispatch(SessionEvent.ResumeAfterRestart(lastForegroundPkg, System.currentTimeMillis()))
-            if (isUnlocked()) {
+            syncPollingMode()
+        }
+
+        // Phase 4: react to optional Accessibility window events so idle polling stops completely.
+        lifecycleScope.launch {
+            AccessibilityBridge.isConnected.collect {
+                syncPollingMode()
+            }
+        }
+
+        lifecycleScope.launch {
+            AccessibilityBridge.windowOpenedEvents.collect { pkg ->
+                if (!isScreenInteractive || !isUnlocked()) return@collect
+                val enabled = app.preferences.monitoringEnabled.first()
+                if (!enabled) return@collect
+                handleForegroundTransition(pkg, System.currentTimeMillis())
+                // Start session-scoped usage-event polling so we detect when the user leaves the controlled app.
                 startPollingLoop()
             }
         }
@@ -127,10 +144,38 @@ class MonitoringService : LifecycleService() {
         return power.isInteractive && !keyguard.isKeyguardLocked
     }
 
+    /**
+     * Phase 4 polling policy:
+     * - Screen off/locked -> never poll.
+     * - Accessibility connected & session IDLE -> stop idle polling (window events wake us!).
+     * - Accessibility connected & session ACTIVE/ASKING/WARNING/EXPIRED/COOLDOWN -> poll usage events
+     *   ONLY to detect leaving the controlled app (since Accessibility is scoped strictly to controlled apps).
+     * - Accessibility NOT connected -> fallback to Phase 1–3 delta polling every 1.5s while unlocked.
+     */
+    private fun syncPollingMode() {
+        if (!isScreenInteractive || !isUnlocked()) {
+            pollJob?.cancel()
+            return
+        }
+        val a11yActive = AccessibilityBridge.isConnected.value
+        val sessionActive = currentSnapshot.state != SessionState.IDLE
+        if (a11yActive && !sessionActive) {
+            pollJob?.cancel()
+        } else {
+            startPollingLoop()
+        }
+    }
+
     private fun startPollingLoop() {
         if (pollJob?.isActive == true) return
         pollJob = lifecycleScope.launch {
             while (isScreenInteractive && isUnlocked()) {
+                val a11yActive = AccessibilityBridge.isConnected.value
+                if (a11yActive && currentSnapshot.state == SessionState.IDLE) {
+                    // Session ended while Accessibility is active — stop polling until next window event.
+                    break
+                }
+
                 val now = System.currentTimeMillis()
                 val enabled = app.preferences.monitoringEnabled.first()
                 if (enabled) {
@@ -141,48 +186,53 @@ class MonitoringService : LifecycleService() {
 
                     val pkg = result.packageName
                     if (pkg != null && pkg != lastForegroundPkg) {
-                        val previous = lastForegroundPkg
-                        lastForegroundPkg = pkg
-                        if (previous != null) {
-                            dispatch(SessionEvent.AppBackgrounded(previous, now))
-                        }
-
-                        val entity = app.database.dao().getManagedApp(pkg)
-                        val managed = if (entity != null && entity.enabled) {
-                            val base = entity.toDomain()
-                            val focusRules = app.database.dao().getAllFocusBlocks().map { it.toDomain() }
-                            val activeCalTitles = if (calendarReader.hasReadPermission()) {
-                                calendarReader.readEvents(now - 60_000L, now + 60_000L).map { it.title }
-                            } else {
-                                emptyList()
-                            }
-                            val effectivePersona = TodayPlanner.resolveEffectivePersona(
-                                packageName = pkg,
-                                basePersona = base.persona,
-                                rules = focusRules,
-                                activeCalendarTitles = activeCalTitles,
-                                nowMs = now,
-                            )
-                            base.copy(persona = effectivePersona)
-                        } else {
-                            entity?.toDomain()
-                        }
-
-                        val usedToday = if (managed?.enabled == true) reader.todayUsageMinutes(pkg) else 0
-                        dispatch(
-                            SessionEvent.AppForegrounded(
-                                packageName = pkg,
-                                appConfig = managed,
-                                nowMs = now,
-                                monitoringEnabled = true,
-                                usedTodayMinutes = usedToday,
-                            )
-                        )
+                        handleForegroundTransition(pkg, now)
                     }
                 }
                 delay(POLL_INTERVAL_MS)
             }
         }
+    }
+
+    private suspend fun handleForegroundTransition(pkg: String, now: Long) {
+        if (pkg == lastForegroundPkg && currentSnapshot.state != SessionState.IDLE) return
+        val previous = lastForegroundPkg
+        lastForegroundPkg = pkg
+        if (previous != null && previous != pkg) {
+            dispatch(SessionEvent.AppBackgrounded(previous, now))
+        }
+
+        val entity = app.database.dao().getManagedApp(pkg)
+        val managed = if (entity != null && entity.enabled) {
+            val base = entity.toDomain()
+            val focusRules = app.database.dao().getAllFocusBlocks().map { it.toDomain() }
+            val activeCalTitles = if (calendarReader.hasReadPermission()) {
+                calendarReader.readEvents(now - 60_000L, now + 60_000L).map { it.title }
+            } else {
+                emptyList()
+            }
+            val effectivePersona = TodayPlanner.resolveEffectivePersona(
+                packageName = pkg,
+                basePersona = base.persona,
+                rules = focusRules,
+                activeCalendarTitles = activeCalTitles,
+                nowMs = now,
+            )
+            base.copy(persona = effectivePersona)
+        } else {
+            entity?.toDomain()
+        }
+
+        val usedToday = if (managed?.enabled == true) reader.todayUsageMinutes(pkg) else 0
+        dispatch(
+            SessionEvent.AppForegrounded(
+                packageName = pkg,
+                appConfig = managed,
+                nowMs = now,
+                monitoringEnabled = true,
+                usedTodayMinutes = usedToday,
+            )
+        )
     }
 
     private fun dispatch(event: SessionEvent) {
@@ -194,6 +244,7 @@ class MonitoringService : LifecycleService() {
                 result.effects
             }
             effects.forEach { handleEffect(it) }
+            syncPollingMode()
         }
     }
 
@@ -306,7 +357,7 @@ class MonitoringService : LifecycleService() {
             is SessionEffect.ShowCooldownOverlay -> {
                 val todayKey = LocalDate.now().toString()
                 val unlocksToday = app.database.dao().countEmergencyUnlocksForDate(todayKey)
-                val remainingLabel = dev.dojo.app.domain.persona.PersonaCopy.formatDurationMs(effect.remainingMs)
+                val remainingLabel = PersonaCopy.formatDurationMs(effect.remainingMs)
                 overlay.show(fullScreen = true, focusableForInput = true) { setInputFocus ->
                     ShifuCooldownOverlayContent(
                         appLabel = effect.appLabel,

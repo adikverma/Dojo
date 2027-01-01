@@ -26,12 +26,17 @@ fun HealthCheckScreen(
     health: PermissionsHealth,
     monitoringEnabled: Boolean,
     heartbeatStale: Boolean,
+    accessibilityConnected: Boolean,
+    accessibilityPausedForPayments: Boolean,
     onFixUsageAccess: () -> Unit,
     onFixOverlay: () -> Unit,
     onFixNotifications: () -> Unit,
     onFixBattery: () -> Unit,
     onFixCalendar: () -> Unit,
     onFixExactAlarms: () -> Unit,
+    onFixAccessibility: () -> Unit,
+    onPauseForPayments: () -> Unit,
+    onOpenInspector: () -> Unit,
     onStartService: () -> Unit,
 ) {
     LazyColumn(modifier = Modifier.fillMaxWidth()) {
@@ -78,6 +83,37 @@ fun HealthCheckScreen(
             PermissionRow("Battery unrestricted", "Phase 1 · Recommended", health.batteryUnrestricted, onFixBattery)
             PermissionRow("Read Calendar (read-only)", "Phase 3 · Optional", health.calendarRead, onFixCalendar)
             PermissionRow("Exact alarms", "Phase 3 · Optional", health.exactAlarms, onFixExactAlarms)
+            PermissionRow(
+                "Accessibility screen identifier",
+                "Phase 4 · Optional",
+                accessibilityConnected || health.accessibilityEnabled,
+                onFixAccessibility,
+            )
+            if (accessibilityConnected) {
+                OutlinedButton(
+                    onClick = onPauseForPayments,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                ) {
+                    Text("Pause for payments")
+                }
+            } else if (accessibilityPausedForPayments) {
+                Text(
+                    "Paused for payments. To re-enable: Accessibility Settings -> Downloaded apps -> Dojo — Screen identifier -> ON.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            OutlinedButton(
+                onClick = onOpenInspector,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            ) {
+                Text("Open Screen Inspector & rules")
+            }
         }
 
         item {
@@ -97,7 +133,7 @@ fun HealthCheckScreen(
             Text("Coming later", style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(4.dp))
             Text(
-                "Phase 4: optional Accessibility screen detection.\nPhase 5: app-specific Reels/Shorts drift rules.\nPhase 6: goals & coach.\nPhase 7: talk to Sensei.",
+                "Phase 5: app-specific Reels/Shorts drift rules.\nPhase 6: goals & coach.\nPhase 7: talk to Sensei.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

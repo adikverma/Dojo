@@ -3,6 +3,7 @@ package dev.dojo.app.service
 import android.Manifest
 import android.app.AlarmManager
 import android.app.AppOpsManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,6 +20,7 @@ data class PermissionsHealth(
     val batteryUnrestricted: Boolean,
     val calendarRead: Boolean,
     val exactAlarms: Boolean,
+    val accessibilityEnabled: Boolean,
 ) {
     val phase1CoreGranted: Boolean
         get() = usageAccess && overlay && notifications
@@ -47,11 +49,28 @@ object PermissionsChecker {
                 Manifest.permission.READ_CALENDAR,
             ) == PackageManager.PERMISSION_GRANTED,
             exactAlarms = alarm.canScheduleExactAlarms(),
+            accessibilityEnabled = isAccessibilityServiceEnabled(context),
         )
     }
 
-    fun isHeartbeatStale(lastHeartbeatMs: Long, isScreenOn: Boolean, nowMs: Long = System.currentTimeMillis()): Boolean {
-        if (!isScreenOn) return false
+    fun isAccessibilityServiceEnabled(context: Context): Boolean {
+        if (AccessibilityBridge.isConnected.value) return true
+        val expected = ComponentName(context, DojoAccessibilityService::class.java).flattenToString()
+        val enabledServices = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        ) ?: return false
+        return enabledServices.split(':').any { it.equals(expected, ignoreCase = true) }
+    }
+
+    fun isHeartbeatStale(
+        lastHeartbeatMs: Long,
+        isScreenOn: Boolean,
+        accessibilityConnected: Boolean = false,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        // When Accessibility is connected, idle polling intentionally stops between sessions.
+        if (!isScreenOn || accessibilityConnected) return false
         if (lastHeartbeatMs <= 0L) return true
         return (nowMs - lastHeartbeatMs) > 30_000L
     }
@@ -76,6 +95,8 @@ object PermissionsChecker {
         Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
         Uri.parse("package:${context.packageName}"),
     )
+
+    fun accessibilitySettingsIntent(): Intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
 
     fun appDetailsIntent(context: Context): Intent = Intent(
         Settings.ACTION_APPLICATION_DETAILS_SETTINGS,

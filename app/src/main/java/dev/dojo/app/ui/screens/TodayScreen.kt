@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +42,11 @@ fun TodayScreen(
     hasCalendarPermission: Boolean,
     freeGaps: List<FreeGap>,
     suggestedTask: PlanTask?,
+    accessibilityConnected: Boolean,
+    accessibilityPausedForPayments: Boolean,
+    detectedScreenLabel: String?,
+    onPauseForPayments: () -> Unit,
+    onOpenInspector: () -> Unit,
 ) {
     val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
     val zone = ZoneId.systemDefault()
@@ -135,6 +142,42 @@ fun TodayScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (!detectedScreenLabel.isNullOrBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Detected screen: $detectedScreenLabel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        when {
+                            accessibilityConnected -> "Screen identifier: Connected (idle polling paused)"
+                            accessibilityPausedForPayments -> "Screen identifier: Paused for payments"
+                            else -> "Screen identifier: Off (Phase 1–3 polling active)"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        if (accessibilityConnected) {
+                            OutlinedButton(onClick = onPauseForPayments, modifier = Modifier.weight(1f)) {
+                                Text("Pause for payments")
+                            }
+                        }
+                        Button(onClick = onOpenInspector, modifier = Modifier.weight(1f)) {
+                            Text("Screen Inspector")
+                        }
+                    }
                 }
             }
         }
