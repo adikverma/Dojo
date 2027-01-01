@@ -37,11 +37,11 @@ export function SourceExplorer() {
     <div className="space-y-6">
       <div className="max-w-2xl">
         <h1 className="text-2xl font-semibold tracking-tight text-[#171917] sm:text-3xl">
-          Native Android Phase 1 source bundle
+          Native Android project source (Phases 1–3)
         </h1>
         <p className="mt-2 text-[15px] leading-relaxed text-[#585D59]">
-          Browse all {ALL_ANDROID_FILES.length} Kotlin, Compose, Room, DataStore, WorkManager, XML, and Gradle files
-          included in the downloadable ZIP. Built for Android 14+ (<code className="font-mono text-[13px]">minSdk 34</code>,{' '}
+          Browse all {ALL_ANDROID_FILES.length} live Kotlin, Compose, Room, DataStore, WorkManager, XML, and Gradle files
+          straight from the repository root. Built for Android 14+ (<code className="font-mono text-[13px]">minSdk 34</code>,{' '}
           <code className="font-mono text-[13px]">targetSdk 35</code>) with zero network permission.
         </p>
       </div>

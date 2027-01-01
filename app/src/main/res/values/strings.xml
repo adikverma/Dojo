@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Dojo</string>
+    <string name="fgs_channel_name">Dojo monitoring</string>
+    <string name="fgs_channel_desc">Shows while Dojo is checking foreground apps with the screen unlocked.</string>
+    <string name="nudge_channel_name">Dojo session nudges</string>
+    <string name="nudge_channel_desc">60-second warnings, time-up reminders, task alerts, and daily check-ins.</string>
+</resources>
